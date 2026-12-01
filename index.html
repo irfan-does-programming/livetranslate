@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveTranslate</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --panel:#ffffff; --ink:#15212b; --muted:#5d6b78; --line:#e2e7ec;
+    --accent:#0b6e4f; --accent-ink:#ffffff; --accent-soft:#e3f2ec;
+    --mic:#2f5bd3; --mic-soft:#e7edfc; --sys:#b2591c; --sys-soft:#fbeee4;
+    --danger:#c62828; --warn-bg:#fff6dd; --warn-line:#f0d488;
+    --radius:12px; --shadow:0 1px 2px rgba(16,24,32,.06),0 4px 16px rgba(16,24,32,.05);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
+       color:var(--ink);background:var(--bg)}
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:#0f2a3d;color:#fff}
+  .brand{font-weight:700;font-size:17px;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .brand svg{width:22px;height:22px}
+  .pill{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.12)}
+  .spacer{flex:1}
+  .live{display:flex;align-items:center;gap:8px;font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#7c8b96}
+  .dot.on{background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:pulse 1.6s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+  .user{font-size:12px;opacity:.75}
+
+  main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px 20px;height:calc(100% - 50px)}
+  @media(max-width:900px){main{grid-template-columns:1fr;height:auto}}
+  .col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;padding-bottom:4px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px}
+  .card h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input[type=text],input[type=password],input[type=number],select{width:100%;padding:8px 10px;border:1px solid var(--line);
+       border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+
+  .src{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;user-select:none}
+  .src input{width:18px;height:18px;accent-color:var(--accent)}
+  .src .t{flex:1}
+  .src .t b{display:block;font-size:13px}
+  .src .t small{color:var(--muted);font-size:11.5px}
+  .meter{width:64px;height:6px;border-radius:4px;background:#edf0f3;overflow:hidden}
+  .meter i{display:block;height:100%;width:0;transition:width .08s linear}
+  .src.mic .meter i{background:var(--mic)} .src.sys .meter i{background:var(--sys)}
+
+  .btns{display:flex;gap:8px;margin-top:12px}
+  button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:9px 14px;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){border-color:#c3ccd5}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);flex:1}
+  button.stop{background:var(--danger);color:#fff;border-color:var(--danger);flex:1}
+  button.small{padding:6px 10px;font-size:12.5px;font-weight:600}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:#f7f9fb;border-radius:8px;padding:8px}
+  .stat b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:11px;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{font-size:11.5px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+
+  details summary{cursor:pointer;font-size:12.5px;color:var(--muted);margin-top:10px}
+  .links a{display:block;margin:4px 0;color:var(--accent);font-weight:600;text-decoration:none}
+  .links a:hover{text-decoration:underline}
+
+  .feedwrap{display:flex;flex-direction:column;min-height:0;height:100%;padding:0;overflow:hidden}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .toolbar label{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
+  .toolbar input[type=text]{width:200px;padding:6px 9px}
+  .toolbar select{width:auto;padding:6px 8px}
+  #feed{flex:1;overflow:auto;padding:14px 16px;min-height:300px}
+  .empty{color:var(--muted);text-align:center;margin-top:12vh}
+  .empty b{display:block;font-size:16px;color:var(--ink);margin-bottom:4px}
+  .seg{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line);animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+  .seg .ts{font:12px var(--mono);color:var(--muted);padding-top:2px}
+  .meta{display:flex;gap:6px;align-items:center;margin-bottom:3px}
+  .tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:5px;text-transform:uppercase;letter-spacing:.4px}
+  .tag.Mic{background:var(--mic-soft);color:var(--mic)} .tag.System{background:var(--sys-soft);color:var(--sys)}
+  .tag.lang{background:#eef1f4;color:#34414d}
+  .en{font-size:15.5px;line-height:1.5}
+  .orig{font-size:13px;color:var(--muted);margin-top:2px}
+  body.hide-orig .orig{display:none}
+  .pending{font-size:12.5px;color:var(--muted);padding:6px 0 0 74px;display:none}
+  .pending.on{display:block}
+
+  .banner{margin:0 20px;margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--warn-bg);border:1px solid var(--warn-line);font-size:13px;display:none}
+  .banner.on{display:block}
+  .banner.err{background:#fdecea;border-color:#f5b7b1}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#15212b;color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+  #toast.on{opacity:1}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:6px}
+  .standalone{display:none} body.is-standalone .standalone{display:block}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/><path d="M3 4l2 2M21 4l-2 2"/></svg>
+    LiveTranslate
+  </div>
+  <span class="pill">Any language → English</span>
+  <span class="pill" id="modelPill">…</span>
+  <div class="spacer"></div>
+  <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Idle</span></div>
+  <span class="user" id="userTxt"></span>
+</header>
+
+<div class="banner" id="banner"></div>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Session</h2>
+      <label class="f" for="title">Title</label>
+      <input type="text" id="title" placeholder="e.g. Supplier call – Shenzhen">
+
+      <label class="f">Audio sources</label>
+      <label class="src mic"><input type="checkbox" id="useMic" checked>
+        <span class="t"><b>Microphone</b><small>People speaking near you</small></span>
+        <span class="meter"><i id="lvlMic"></i></span></label>
+      <label class="src sys"><input type="checkbox" id="useSys" checked>
+        <span class="t"><b>Laptop audio</b><small>Calls, meetings, videos (share screen/tab with audio)</small></span>
+        <span class="meter"><i id="lvlSys"></i></span></label>
+
+      <label class="f" for="hints">Expected languages <span style="opacity:.7">(optional hint)</span></label>
+      <input type="text" id="hints" placeholder="e.g. Malay, Mandarin, Tamil — leave blank for auto">
+
+      <details>
+        <summary>Advanced timing &amp; sensitivity</summary>
+        <div class="grid2">
+          <div><label class="f" for="minSec">Min clip (s)</label><input type="number" id="minSec" value="3" min="1" max="20" step="0.5"></div>
+          <div><label class="f" for="maxSec">Max clip (s)</label><input type="number" id="maxSec" value="10" min="3" max="30" step="1"></div>
+        </div>
+        <label class="f" for="sens">Speech sensitivity</label>
+        <input type="range" id="sens" min="1" max="10" value="6" style="width:100%">
+        <div class="hint">Clips are cut at natural pauses. Shorter clips = faster text but more API calls.</div>
+      </details>
+
+      <div class="btns">
+        <button class="primary" id="startBtn">Start listening</button>
+        <button class="stop" id="stopBtn" disabled>Stop</button>
+      </div>
+      <div class="hint" id="capHint">Tip: wear headphones when using both sources so the mic doesn't re-capture laptop audio.</div>
+    </section>
+
+    <section class="card">
+      <h2>Live stats</h2>
+      <div class="stats">
+        <div class="stat"><b id="sElapsed">0:00</b><span>Elapsed</span></div>
+        <div class="stat"><b id="sSegs">0</b><span>Segments</span></div>
+        <div class="stat"><b id="sLat">–</b><span>Avg delay</span></div>
+        <div class="stat"><b id="sSent">0</b><span>Clips sent</span></div>
+        <div class="stat"><b id="sFlight">0</b><span>Processing</span></div>
+        <div class="stat"><b id="sErr">0</b><span>Errors</span></div>
+      </div>
+      <div class="chips" id="langChips"></div>
+    </section>
+
+    <section class="card">
+      <h2>Export</h2>
+      <button class="primary" id="reportBtn" style="width:100%" disabled>Generate full report (Doc + PDF)</button>
+      <label class="src" style="margin-top:8px;padding:6px 10px"><input type="checkbox" id="optSummary" checked>
+        <span class="t"><small>Include AI summary, key points &amp; action items</small></span></label>
+      <div class="links" id="reportLinks"></div>
+      <div class="grid2" style="margin-top:8px">
+        <button class="small" id="csvBtn" disabled>Download CSV</button>
+        <button class="small" id="txtBtn" disabled>Download TXT</button>
+        <button class="small" id="copyBtn" disabled>Copy English</button>
+        <button class="small" id="copyBiBtn" disabled>Copy bilingual</button>
+      </div>
+      <label class="f" for="pastSel">Past sessions</label>
+      <div style="display:flex;gap:6px">
+        <select id="pastSel"><option value="">Loading…</option></select>
+        <button class="small" id="loadBtn">Open</button>
+      </div>
+      <div class="links" id="dataLinks" style="margin-top:6px"></div>
+    </section>
+
+    <section class="card standalone">
+      <h2>Standalone connection</h2>
+      <label class="f" for="apiUrl">Apps Script web app URL (/exec)</label>
+      <input type="text" id="apiUrl" placeholder="https://script.google.com/macros/s/…/exec">
+      <label class="f" for="apiToken">Access token</label>
+      <input type="password" id="apiToken" placeholder="Same as ACCESS_TOKEN script property">
+      <div class="btns"><button class="small" id="saveConn">Save &amp; connect</button></div>
+    </section>
+  </div>
+
+  <section class="card feedwrap">
+    <div class="toolbar">
+      <label><input type="checkbox" id="showOrig" checked> Show original</label>
+      <label><input type="checkbox" id="autoScroll" checked> Auto-scroll</label>
+      <label>Source <select id="filterSrc"><option value="">All</option><option>Mic</option><option>System</option></select></label>
+      <div class="spacer"></div>
+      <input type="text" id="search" placeholder="Search transcript…">
+    </div>
+    <div id="feed">
+      <div class="empty" id="empty"><b>Ready when you are</b>Pick your audio sources and press <em>Start listening</em>.<br>Speech in any language appears here in English within a few seconds.</div>
+    </div>
+    <div class="pending" id="pending">Translating…</div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+/* =====================================================================
+   LiveTranslate client
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+if (!IS_GAS) document.body.classList.add('is-standalone');
+
+const memStore = {};   // fallback when browser storage is blocked
+const store = {
+  get(k){ try { const v = localStorage.getItem('lt_'+k); if (v) return v; } catch(e){} return memStore[k] || ''; },
+  set(k,v){ memStore[k] = v; try { localStorage.setItem('lt_'+k, v); } catch(e){} }
+};
+
+/* ---------- API bridge: google.script.run or fetch(doPost) ---------- */
+function api(fn, ...args) {
+  if (IS_GAS) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(err => reject(err instanceof Error ? err : new Error(String(err && err.message || err))))[fn](...args);
+    });
+  }
+  const url = store.get('apiUrl'), token = store.get('apiToken');
+  if (!url) return Promise.reject(new Error('Set the Apps Script URL in "Standalone connection".'));
+  return fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+                      body: JSON.stringify({ fn, args, token }) })
+    .then(r => r.json())
+    .then(j => { if (j.error) throw new Error(j.error); return j.result; });
+}
+
+/* ---------------------------- state ---------------------------- */
+const S = {
+  cfg: null, running: false, sessionId: null, sessionTitle: '', startedAt: 0,
+  segments: [], audioCtx: null, pipes: {}, streams: [], queue: [], inFlight: 0,
+  sent: 0, errors: 0, latSum: 0, latN: 0, timer: null, context: { Mic:'', System:'' }
+};
+const MAX_CONCURRENT = 3;
+const SAMPLE_RATE = 16000;
+
+/* ---------------------------- UI helpers ---------------------------- */
+function toast(msg, ms=2600){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),ms); }
+function banner(html, isErr){ const b=$('banner'); if(!html){b.classList.remove('on');return;} b.innerHTML=html; b.classList.toggle('err',!!isErr); b.classList.add('on'); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function hms(sec){ sec=Math.max(0,Math.round(sec||0)); const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0'); }
+function setLive(on, text){ $('liveDot').classList.toggle('on',on); $('liveText').textContent=text; }
+
+function updateStats(){
+  $('sSegs').textContent = S.segments.length;
+  $('sSent').textContent = S.sent;
+  $('sFlight').textContent = S.inFlight + S.queue.length;
+  $('sErr').textContent = S.errors;
+  $('sLat').textContent = S.latN ? (S.latSum/S.latN/1000).toFixed(1)+'s' : '–';
+  $('pending').classList.toggle('on', S.inFlight + S.queue.length > 0);
+  const langs = {};
+  S.segments.forEach(g => langs[g.language] = (langs[g.language]||0)+1);
+  $('langChips').innerHTML = Object.keys(langs).sort((a,b)=>langs[b]-langs[a])
+    .map(l => `<span class="chip">${esc(l)} · ${langs[l]}</span>`).join('');
+  const has = S.segments.length > 0;
+  ['csvBtn','txtBtn','copyBtn','copyBiBtn'].forEach(id => $(id).disabled = !has);
+  $('reportBtn').disabled = !has || !S.sessionId;
+}
+
+/* ---------------------------- transcript ---------------------------- */
+function renderSegment(g){
+  $('empty') && $('empty').remove();
+  const el = document.createElement('div');
+  el.className = 'seg';
+  el.dataset.ts = g.timestamp; el.dataset.src = g.source;
+  el.dataset.text = (g.original+' '+g.english).toLowerCase();
+  el.innerHTML = `<div class="ts">${hms(g.offsetSec)}<br><span style="opacity:.7">${esc(g.localTime||'')}</span></div>
+    <div><div class="meta"><span class="tag ${esc(g.source)}">${esc(g.source)}</span><span class="tag lang">${esc(g.language)}</span></div>
+    <div class="en">${esc(g.english)}</div>
+    ${g.languageCode && g.languageCode.indexOf('en')!==0 ? `<div class="orig">${esc(g.original)}</div>` : ''}</div>`;
+  // keep chronological order even if responses arrive out of order
+  const feed = $('feed'); let placed = false;
+  for (let i = feed.children.length-1; i >= 0; i--) {
+    const c = feed.children[i];
+    if (c.dataset.ts && c.dataset.ts <= g.timestamp) { c.after(el); placed = true; break; }
+  }
+  if (!placed) feed.prepend(el);
+  applyFilter(el);
+  if ($('autoScroll').checked) feed.scrollTop = feed.scrollHeight;
+}
+function applyFilter(only){
+  const src = $('filterSrc').value, q = $('search').value.trim().toLowerCase();
+  const els = only ? [only] : document.querySelectorAll('.seg');
+  els.forEach(el => { el.style.display = (!src || el.dataset.src===src) && (!q || el.dataset.text.includes(q)) ? '' : 'none'; });
+}
+function clearFeed(){
+  $('feed').innerHTML = '<div class="empty" id="empty"><b>Listening…</b>Translations will appear here.</div>';
+}
+
+/* ---------------------------- audio capture ---------------------------- */
+function ensureCtx(){
+  if (!S.audioCtx) {
+    S.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    S.mute = S.audioCtx.createGain(); S.mute.gain.value = 0; S.mute.connect(S.audioCtx.destination);
+  }
+  if (S.audioCtx.state === 'suspended') S.audioCtx.resume();
+  return S.audioCtx;
+}
+
+class SourcePipe {
+  constructor(name, stream, meterEl){
+    const ctx = ensureCtx();
+    this.name = name; this.meterEl = meterEl; this.rate = ctx.sampleRate;
+    this.node = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    this.proc = ctx.createScriptProcessor(2048, 1, 1);
+    this.frameMs = 2048 / this.rate * 1000;
+    this.node.connect(this.proc); this.proc.connect(S.mute);
+    this.reset();
+    this.proc.onaudioprocess = (e) => this.onFrame(e.inputBuffer.getChannelData(0));
+  }
+  reset(){ this.frames=[]; this.durMs=0; this.voicedMs=0; this.silentRun=0; this.chunkStart=0; }
+  threshold(){ const s = Number($('sens').value)||6; return 0.03 * Math.pow(0.62, s-1); } // 0.03 … ~0.0005
+  onFrame(input){
+    if (!S.running) return;
+    const buf = new Float32Array(input); // copy: the input buffer is reused
+    let sum = 0; for (let i=0;i<buf.length;i++) sum += buf[i]*buf[i];
+    const rms = Math.sqrt(sum/buf.length);
+    this.meterEl.style.width = Math.min(100, rms*900) + '%';
+    const voiced = rms > this.threshold();
+
+    if (!this.voicedMs && !voiced) {           // still waiting for speech: keep ~0.4s pre-roll only
+      this.frames.push(buf); if (this.frames.length > 3) this.frames.shift();
+      this.durMs = this.frames.length*this.frameMs; this.chunkStart = Date.now() - this.durMs; return;
+    }
+    if (!this.frames.length) this.chunkStart = Date.now();
+    this.frames.push(buf); this.durMs += this.frameMs;
+    if (voiced) { this.voicedMs += this.frameMs; this.silentRun = 0; } else this.silentRun += this.frameMs;
+
+    const minMs = (Number($('minSec').value)||3)*1000, maxMs = (Number($('maxSec').value)||10)*1000;
+    if (this.durMs >= maxMs || (this.durMs >= minMs && this.silentRun >= 650)) this.flush();
+  }
+  flush(){
+    const frames = this.frames, voiced = this.voicedMs, dur = this.durMs, start = this.chunkStart || Date.now()-dur;
+    this.reset();
+    if (voiced < 350 || !frames.length) return;     // nothing worth sending
+    const pcm = new Float32Array(frames.reduce((n,f)=>n+f.length,0));
+    let o = 0; frames.forEach(f => { pcm.set(f,o); o += f.length; });
+    enqueue({ source: this.name, audio: toBase64(encodeWav(downsample(pcm, this.rate, SAMPLE_RATE), SAMPLE_RATE)), mimeType:'audio/wav',
+              startedAt: start, durationMs: Math.round(dur) });
+  }
+  stop(){ try{ this.flush(); this.proc.disconnect(); this.node.disconnect(); }catch(e){} this.meterEl.style.width='0'; }
+}
+
+function downsample(buf, from, to){
+  if (from === to) return buf;
+  const ratio = from / to, len = Math.floor(buf.length / ratio), out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {            // box-filter average = cheap anti-aliasing
+    const a = Math.floor(i * ratio), b = Math.min(buf.length, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = a; j < b; j++) sum += buf[j];
+    out[i] = sum / Math.max(1, b - a);
+  }
+  return out;
+}
+function encodeWav(f32, rate){
+  const buf = new ArrayBuffer(44 + f32.length*2), v = new DataView(buf);
+  const w = (o,s) => { for (let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4, 36+f32.length*2, true); w(8,'WAVE'); w(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  w(36,'data'); v.setUint32(40, f32.length*2, true);
+  for (let i=0, o=44; i<f32.length; i++, o+=2) { const s = Math.max(-1, Math.min(1, f32[i])); v.setInt16(o, s<0 ? s*0x8000 : s*0x7FFF, true); }
+  return buf;
+}
+function toBase64(ab){
+  const bytes = new Uint8Array(ab); let bin = ''; const step = 0x8000;
+  for (let i=0;i<bytes.length;i+=step) bin += String.fromCharCode.apply(null, bytes.subarray(i,i+step));
+  return btoa(bin);
+}
+
+async function captureMic(){
+  const stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+  S.streams.push(stream);
+  S.pipes.Mic = new SourcePipe('Mic', stream, $('lvlMic'));
+}
+async function captureSystem(){
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true,
+    audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false },
+    systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include'
+  });
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach(t => t.stop());
+    throw new Error('No audio was shared. Choose "Entire screen" and tick "Share system audio" (Windows/ChromeOS), or pick a Chrome tab and tick "Share tab audio".');
+  }
+  stream.getVideoTracks().forEach(t => t.enabled = false); // we only need the audio
+  stream.getAudioTracks()[0].addEventListener('ended', () => {
+    if (S.pipes.System) { S.pipes.System.stop(); delete S.pipes.System; toast('Laptop audio sharing stopped'); }
+    if (S.running && !Object.keys(S.pipes).length) stopSession();
+  });
+  S.streams.push(stream);
+  S.pipes.System = new SourcePipe('System', stream, $('lvlSys'));
+}
+
+/* ---------------------------- upload queue ---------------------------- */
+function enqueue(job){ S.queue.push(job); pump(); updateStats(); }
+function pump(){
+  while (S.inFlight < MAX_CONCURRENT && S.queue.length) {
+    const job = S.queue.shift(); S.inFlight++; S.sent++;
+    const payload = Object.assign({}, job, {
+      sessionId: S.sessionId, sessionStartedAt: S.startedAt, hints: $('hints').value.trim(),
+      context: S.context[job.source] || '', sentAt: Date.now()
+    });
+    api('processChunk', payload).then(res => {
+      const segs = (res && res.segments) || [];
+      segs.forEach(g => { S.segments.push(g); renderSegment(g); });
+      if (segs.length) { S.latSum += Date.now() - (job.startedAt + job.durationMs); S.latN++; } // speech end → text on screen
+      if (segs.length) S.context[job.source] = (S.context[job.source] + ' ' + segs.map(g=>g.original).join(' ')).slice(-400);
+      banner('');
+    }).catch(err => {
+      S.errors++;
+      const m = String(err.message||err);
+      banner('<b>Translation error:</b> '+esc(m) + (/API_KEY|key/i.test(m) ? ' — open the Apps Script project → Project Settings → Script properties and add <code>GEMINI_API_KEY</code>.' : /429|quota|RESOURCE_EXHAUSTED/i.test(m) ? ' — rate limit reached; increase "Max clip" in Advanced to send fewer requests.' : ''), true);
+    }).finally(() => { S.inFlight--; pump(); updateStats(); });
+  }
+}
+function waitForQueue(timeoutMs=60000){
+  const t0 = Date.now();
+  return new Promise(res => { (function chk(){ if ((!S.inFlight && !S.queue.length) || Date.now()-t0>timeoutMs) res(); else setTimeout(chk, 300); })(); });
+}
+
+/* ---------------------------- session control ---------------------------- */
+async function startSession(){
+  const useMic = $('useMic').checked, useSys = $('useSys').checked;
+  if (!useMic && !useSys) return toast('Select at least one audio source');
+  if (S.cfg && !S.cfg.hasApiKey) return banner('<b>Gemini API key missing.</b> In the Apps Script editor open Project Settings → Script properties and add <code>GEMINI_API_KEY</code>, then reload.', true);
+
+  $('startBtn').disabled = true; setLive(false, 'Requesting access…');
+  ensureCtx(); // must be created inside the click gesture
+  const errs = [];
+  // getDisplayMedia must be called directly from the click, so do system first
+  if (useSys) { try { await captureSystem(); } catch(e) { errs.push('Laptop audio: ' + explainMediaError(e, 'display-capture')); } }
+  if (useMic) { try { await captureMic(); } catch(e) { errs.push('Microphone: ' + explainMediaError(e, 'microphone')); } }
+  if (!Object.keys(S.pipes).length) {
+    $('startBtn').disabled = false; setLive(false, 'Idle');
+    return banner('<b>Could not capture audio.</b><br>' + errs.map(esc).join('<br>'), true);
+  }
+  if (errs.length) banner(errs.map(esc).join('<br>'));
+
+  S.startedAt = Date.now(); S.segments = []; S.sent = S.errors = S.latSum = S.latN = 0;
+  S.context = { Mic:'', System:'' }; $('reportLinks').innerHTML = '';
+  clearFeed();
+  try {
+    const r = await api('startSession', { title: $('title').value.trim(), sources: Object.keys(S.pipes), hints: $('hints').value.trim(), startedAt: S.startedAt });
+    S.sessionId = r.sessionId; S.sessionTitle = r.title;
+  } catch(e) { teardown(); $('startBtn').disabled=false; setLive(false,'Idle'); return banner('<b>Could not start session:</b> '+esc(e.message), true); }
+
+  S.running = true;
+  $('stopBtn').disabled = false; $('useMic').disabled = $('useSys').disabled = true;
+  setLive(true, 'Listening · ' + Object.keys(S.pipes).map(n=>n==='System'?'Laptop':'Mic').join(' + '));
+  S.timer = setInterval(() => $('sElapsed').textContent = hms((Date.now()-S.startedAt)/1000), 500);
+  updateStats();
+}
+
+async function stopSession(){
+  if (!S.running) return;
+  S.running = false;
+  $('stopBtn').disabled = true; setLive(false, 'Finishing…');
+  Object.values(S.pipes).forEach(p => p.stop());
+  teardown();
+  clearInterval(S.timer);
+  await waitForQueue();
+  try { await api('endSession', S.sessionId, { durationSec: (Date.now()-S.startedAt)/1000 }); } catch(e) {}
+  $('startBtn').disabled = false; $('useMic').disabled = $('useSys').disabled = false;
+  setLive(false, 'Stopped · ' + S.segments.length + ' segments');
+  updateStats(); loadPast();
+  if (S.segments.length) toast('Session saved — you can generate the report now');
+}
+
+function teardown(){
+  S.pipes = {};
+  S.streams.forEach(s => s.getTracks().forEach(t => t.stop())); S.streams = [];
+  ['lvlMic','lvlSys'].forEach(id => $(id).style.width = '0');
+}
+
+function explainMediaError(e, feature){
+  const n = e && e.name, m = e && e.message || String(e);
+  if (/permission policy|not allowed in this document|disallowed by permissions policy/i.test(m) || (n==='NotAllowedError' && !policyAllows(feature)))
+    return 'This browser frame blocks "' + feature + '". Use standalone mode (see README) to host the page outside the Apps Script frame.';
+  if (n === 'NotAllowedError') return 'Permission denied or the share dialog was cancelled.';
+  if (n === 'NotFoundError') return 'No device found.';
+  if (n === 'NotReadableError') return 'Device is busy in another app.';
+  return m;
+}
+function policyAllows(feature){
+  try {
+    const p = document.permissionsPolicy || document.featurePolicy;
+    return p ? p.allowsFeature(feature) : true;
+  } catch(e){ return true; }
+}
+
+/* ---------------------------- export ---------------------------- */
+function rowsForExport(){ return S.segments.slice().sort((a,b)=> a.timestamp<b.timestamp?-1:1); }
+function download(name, text, type){
+  const blob = new Blob([text], { type }); const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function fileBase(){ return (S.sessionTitle || 'LiveTranslate').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_') || 'LiveTranslate'; }
+function toCSV(){
+  const q = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
+  return '﻿' + [['Offset','Local time','Timestamp','Source','Language code','Language','Original','English'].map(q).join(',')]
+    .concat(rowsForExport().map(g => [hms(g.offsetSec), g.localTime, g.timestamp, g.source, g.languageCode, g.language, g.original, g.english].map(q).join(','))).join('\r\n');
+}
+function toTXT(bilingual=true){
+  const head = `LiveTranslate — ${S.sessionTitle||''}\nSession: ${S.sessionId||''}\nSegments: ${S.segments.length}\n\n`;
+  return head + rowsForExport().map(g => `[${hms(g.offsetSec)}] ${g.source} (${g.language})\n` +
+    (bilingual && g.languageCode.indexOf('en')!==0 ? `  ${g.original}\n` : '') + `  → ${g.english}\n`).join('\n');
+}
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); toast('Copied'); }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied'); }
+}
+async function makeReport(){
+  if (!S.sessionId) return;
+  const b = $('reportBtn'); b.disabled = true; b.textContent = 'Building report… (up to a minute)';
+  try {
+    const r = await api('generateReport', S.sessionId, { includeSummary: $('optSummary').checked });
+    $('reportLinks').innerHTML =
+      `<a href="${r.docUrl}" target="_blank" rel="noopener">📄 Open Google Doc report</a>
+       <a href="${r.pdfUrl}" target="_blank" rel="noopener">📕 PDF (saved in Drive)</a>
+       <a href="${r.docxUrl}" target="_blank" rel="noopener">📝 Download Word (.docx)</a>
+       <a href="${r.csvUrl}" target="_blank" rel="noopener">📊 CSV (saved in Drive)</a>
+       <a href="${r.folderUrl}" target="_blank" rel="noopener">📁 Reports folder</a>`;
+    toast('Report ready');
+  } catch(e) { banner('<b>Report failed:</b> ' + esc(e.message), true); }
+  b.disabled = false; b.textContent = 'Generate full report (Doc + PDF)';
+}
+
+/* ---------------------------- past sessions ---------------------------- */
+async function loadPast(){
+  try {
+    const list = await api('listSessions');
+    $('pastSel').innerHTML = list.length ? list.map(s => `<option value="${esc(s.id)}">${esc(s.title)} · ${s.segments} seg · ${esc(String(s.started).slice(0,10))}</option>`).join('')
+                                         : '<option value="">No sessions yet</option>';
+  } catch(e) { $('pastSel').innerHTML = '<option value="">Unavailable</option>'; }
+}
+async function openPast(){
+  const id = $('pastSel').value; if (!id) return;
+  if (S.running) return toast('Stop the current session first');
+  try {
+    const r = await api('getSession', id);
+    S.sessionId = r.session.id; S.sessionTitle = r.session.title; S.segments = r.segments;
+    $('feed').innerHTML = r.segments.length ? '' : '<div class="empty" id="empty"><b>No segments in this session</b></div>';
+    r.segments.forEach(renderSegment);
+    $('sElapsed').textContent = hms(r.session.durationSec);
+    $('reportLinks').innerHTML = r.session.reportDoc ? `<a href="${r.session.reportDoc}" target="_blank" rel="noopener">📄 Previous report (Doc)</a>${r.session.reportPdf?`<a href="${r.session.reportPdf}" target="_blank" rel="noopener">📕 Previous report (PDF)</a>`:''}` : '';
+    setLive(false, 'Viewing: ' + r.session.title);
+    updateStats();
+  } catch(e) { banner('<b>Could not open session:</b> '+esc(e.message), true); }
+}
+
+/* ---------------------------- init ---------------------------- */
+async function init(){
+  $('startBtn').onclick = startSession;
+  $('stopBtn').onclick = stopSession;
+  $('reportBtn').onclick = makeReport;
+  $('csvBtn').onclick = () => download(fileBase()+'.csv', toCSV(), 'text/csv;charset=utf-8');
+  $('txtBtn').onclick = () => download(fileBase()+'.txt', toTXT(true), 'text/plain;charset=utf-8');
+  $('copyBtn').onclick = () => copyText(rowsForExport().map(g=>`[${hms(g.offsetSec)}] ${g.source}: ${g.english}`).join('\n'));
+  $('copyBiBtn').onclick = () => copyText(toTXT(true));
+  $('loadBtn').onclick = openPast;
+  $('showOrig').onchange = e => document.body.classList.toggle('hide-orig', !e.target.checked);
+  $('filterSrc').onchange = () => applyFilter();
+  $('search').oninput = () => applyFilter();
+  $('saveConn').onclick = async () => {
+    const url = $('apiUrl').value.trim(), tok = $('apiToken').value.trim();
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(url))
+      return banner('<b>That URL doesn\'t look right.</b> Paste the Web app URL from Apps Script (Deploy → Manage deployments). It starts with <code>https://script.google.com/macros/s/</code> and ends with <code>/exec</code>.', true);
+    if (!tok) return banner('<b>Access token is empty.</b> Paste the same text you saved as <code>ACCESS_TOKEN</code> in Script properties.', true);
+    store.set('apiUrl', url); store.set('apiToken', tok);
+    $('saveConn').textContent = 'Connecting…';
+    const ok = await loadConfig();
+    $('saveConn').textContent = 'Save & connect';
+    if (ok) toast('Connected to your Apps Script ✔');
+  };
+  if (!IS_GAS) { $('apiUrl').value = store.get('apiUrl'); $('apiToken').value = store.get('apiToken'); }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    $('useSys').checked = false; $('useSys').disabled = true;
+    banner('This browser cannot capture laptop audio. Use desktop Chrome or Edge for system/tab audio; microphone still works.');
+  } else if (!policyAllows('display-capture')) {
+    banner('<b>Note:</b> this page frame does not permit screen/system-audio capture, so laptop audio is unavailable here. Microphone still works. To capture laptop audio, use <b>standalone mode</b> (README, Step 7).');
+  }
+  if (/Mac/i.test(navigator.platform)) $('capHint').textContent = 'macOS: pick a Chrome tab and tick "Share tab audio" for reliable laptop audio. Wear headphones when using both sources.';
+  window.addEventListener('beforeunload', e => { if (S.running) { e.preventDefault(); e.returnValue = ''; } });
+  await loadConfig();
+}
+async function loadConfig(){
+  if (!IS_GAS && !store.get('apiUrl')) {
+    $('modelPill').textContent = 'not connected';
+    banner('<b>Not connected yet.</b> Scroll down the left column to <b>Standalone connection</b>, paste your Apps Script <code>/exec</code> URL and access token, then click <b>Save &amp; connect</b>.');
+    return false;
+  }
+  try {
+    const c = S.cfg = await api('getConfig');
+    banner('');
+    $('modelPill').textContent = c.model;
+    $('userTxt').textContent = c.user || '';
+    if (!c.hasApiKey) banner('<b>Setup needed:</b> add <code>GEMINI_API_KEY</code> in Apps Script → Project Settings → Script properties, then reload this page.', true);
+    $('dataLinks').innerHTML = (c.dbUrl ? `<a href="${c.dbUrl}" target="_blank" rel="noopener">🗂 All data (Google Sheet)</a>` : '') +
+                               (c.folderUrl ? `<a href="${c.folderUrl}" target="_blank" rel="noopener">📁 Reports folder</a>` : '');
+    loadPast();
+    return true;
+  } catch(e) {
+    $('modelPill').textContent = 'offline';
+    const m = String(e.message || e);
+    banner('<b>Cannot reach the server:</b> ' + esc(m) +
+      (/Invalid access token/i.test(m) ? '<br>The token must match <code>ACCESS_TOKEN</code> in Script properties exactly (no extra spaces).'
+       : /Standalone API disabled/i.test(m) ? '<br>Add the <code>ACCESS_TOKEN</code> script property, then redeploy as a New version.'
+       : /Failed to fetch|NetworkError|JSON|Unexpected token/i.test(m) ? '<br>Usually the deployment is not set to <b>Who has access: Anyone</b>, or it wasn\'t redeployed as a <b>New version</b> after the change.'
+       : ''), true);
+    return false;
+  }
+}
+init();
+</script>
+</body>
+</html>
